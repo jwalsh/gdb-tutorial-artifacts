@@ -1,0 +1,817 @@
+openapi: 3.1.0
+info:
+  title: GDB Instrumentation API
+  description: |
+    API for interacting with GDB-instrumented binaries. 
+    This API allows external tools, including LLMs, to debug, analyze,
+    and interact with instrumented binaries.
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@example.com
+
+servers:
+  - url: 'https://api.debug.example.com/v1'
+    description: Production server
+  - url: 'https://api.debug.staging.example.com/v1'
+    description: Staging server
+
+security:
+  - bearerAuth: []
+
+paths:
+  /debug/sessions:
+    post:
+      summary: Create a new debug session
+      description: Starts a new debugging session with the specified binary
+      operationId: createDebugSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - binaryPath
+              properties:
+                binaryPath:
+                  type: string
+                  description: Path to the binary to debug
+                arguments:
+                  type: array
+                  items:
+                    type: string
+                  description: Command-line arguments for the binary
+                environmentVariables:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: Environment variables for the session
+      responses:
+        '201':
+          description: Session created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DebugSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /debug/sessions/{sessionId}:
+    get:
+      summary: Get debug session information
+      description: Retrieves information about a specific debug session
+      operationId: getDebugSession
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Session information retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DebugSession'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    
+    delete:
+      summary: Terminate a debug session
+      description: Ends an active debugging session
+      operationId: terminateDebugSession
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '204':
+          description: Session terminated successfully
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /debug/sessions/{sessionId}/commands:
+    post:
+      summary: Execute a GDB command
+      description: Runs a GDB command in the specified debug session
+      operationId: executeCommand
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - command
+              properties:
+                command:
+                  type: string
+                  description: GDB command to execute
+      responses:
+        '200':
+          description: Command executed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /debug/sessions/{sessionId}/breakpoints:
+    get:
+      summary: List all breakpoints
+      description: Retrieves all breakpoints in the debug session
+      operationId: getBreakpoints
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Breakpoints retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Breakpoint'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    
+    post:
+      summary: Create a breakpoint
+      description: Sets a new breakpoint in the debug session
+      operationId: createBreakpoint
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreakpointRequest'
+      responses:
+        '201':
+          description: Breakpoint created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Breakpoint'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /debug/sessions/{sessionId}/breakpoints/{breakpointId}:
+    get:
+      summary: Get breakpoint details
+      description: Retrieves information about a specific breakpoint
+      operationId: getBreakpoint
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+        - $ref: '#/components/parameters/BreakpointId'
+      responses:
+        '200':
+          description: Breakpoint retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Breakpoint'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    
+    delete:
+      summary: Delete a breakpoint
+      description: Removes a breakpoint from the debug session
+      operationId: deleteBreakpoint
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+        - $ref: '#/components/parameters/BreakpointId'
+      responses:
+        '204':
+          description: Breakpoint deleted successfully
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /debug/sessions/{sessionId}/memory:
+    get:
+      summary: Read memory
+      description: Reads memory from the target process
+      operationId: readMemory
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+        - name: address
+          in: query
+          description: Starting memory address (in hex)
+          required: true
+          schema:
+            type: string
+            pattern: '^0x[0-9a-fA-F]+$'
+        - name: length
+          in: query
+          description: Number of bytes to read
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1024
+      responses:
+        '200':
+          description: Memory read successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /debug/sessions/{sessionId}/variables:
+    get:
+      summary: Get variables
+      description: Retrieves variables in the current scope
+      operationId: getVariables
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+        - name: scope
+          in: query
+          description: Variable scope (local, global, etc.)
+          schema:
+            type: string
+            enum: [local, global, static, all]
+            default: local
+      responses:
+        '200':
+          description: Variables retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Variable'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /debug/sessions/{sessionId}/stacktrace:
+    get:
+      summary: Get stack trace
+      description: Retrieves the current stack trace
+      operationId: getStackTrace
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+        - name: maxFrames
+          in: query
+          description: Maximum number of frames to return
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+      responses:
+        '200':
+          description: Stack trace retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StackFrame'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /debug/sessions/{sessionId}/execute:
+    post:
+      summary: Control execution
+      description: Controls the execution of the target process
+      operationId: controlExecution
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - action
+              properties:
+                action:
+                  type: string
+                  enum: [continue, step, next, finish, until]
+                  description: Execution control action
+                location:
+                  type: string
+                  description: Target location for 'until' action
+      responses:
+        '200':
+          description: Execution control successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /debug/sessions/{sessionId}/threads:
+    get:
+      summary: Get threads
+      description: Retrieves all threads in the target process
+      operationId: getThreads
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Threads retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Thread'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /debug/sessions/{sessionId}/analysis:
+    get:
+      summary: Get code analysis
+      description: Performs static or dynamic analysis on the code
+      operationId: getCodeAnalysis
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+        - name: type
+          in: query
+          description: Type of analysis to perform
+          required: true
+          schema:
+            type: string
+            enum: [memory, performance, security, control-flow]
+        - name: scope
+          in: query
+          description: Scope of the analysis
+          schema:
+            type: string
+            enum: [function, file, module, all]
+            default: function
+      responses:
+        '200':
+          description: Analysis completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /debug/llm/suggestions:
+    post:
+      summary: Get LLM debugging suggestions
+      description: |
+        Analyzes the current debugging state and provides suggestions
+        using an LLM
+      operationId: getLLMSuggestions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - sessionId
+                - context
+              properties:
+                sessionId:
+                  type: string
+                  description: ID of the debug session
+                context:
+                  type: object
+                  properties:
+                    recentCommands:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/CommandResult'
+                    currentState:
+                      type: string
+                      enum: [running, stopped, terminated, error]
+                    currentLocation:
+                      type: string
+                      description: Current code location
+                    error:
+                      type: string
+                      description: Current error message, if any
+                query:
+                  type: string
+                  description: Specific question to analyze
+      responses:
+        '200':
+          description: Suggestions generated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LLMSuggestions'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    SessionId:
+      name: sessionId
+      in: path
+      description: ID of the debug session
+      required: true
+      schema:
+        type: string
+    
+    BreakpointId:
+      name: breakpointId
+      in: path
+      description: ID of the breakpoint
+      required: true
+      schema:
+        type: string
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    DebugSession:
+      type: object
+      required:
+        - id
+        - binaryPath
+        - state
+        - created
+      properties:
+        id:
+          type: string
+          description: Unique identifier for the debug session
+        binaryPath:
+          type: string
+          description: Path to the binary being debugged
+        arguments:
+          type: array
+          items:
+            type: string
+          description: Command-line arguments
+        state:
+          type: string
+          enum: [initializing, running, stopped, terminated, error]
+          description: Current state of the debug session
+        pid:
+          type: integer
+          description: Process ID of the debugged process
+        created:
+          type: string
+          format: date-time
+          description: Creation timestamp
+        lastActive:
+          type: string
+          format: date-time
+          description: Last activity timestamp
+
+    CommandResult:
+      type: object
+      required:
+        - command
+        - status
+      properties:
+        command:
+          type: string
+          description: The command that was executed
+        status:
+          type: string
+          enum: [success, error, timeout]
+          description: Status of the command execution
+        output:
+          type: string
+          description: Output of the command
+        error:
+          type: string
+          description: Error message, if any
+        timestamp:
+          type: string
+          format: date-time
+          description: Execution timestamp
+
+    Breakpoint:
+      type: object
+      required:
+        - id
+        - location
+        - enabled
+      properties:
+        id:
+          type: string
+          description: Unique identifier for the breakpoint
+        location:
+          type: string
+          description: Source location or memory address
+        type:
+          type: string
+          enum: [breakpoint, watchpoint, catchpoint]
+          default: breakpoint
+          description: Type of the breakpoint
+        condition:
+          type: string
+          description: Condition expression for conditional breakpoints
+        hitCount:
+          type: integer
+          default: 0
+          description: Number of times the breakpoint has been hit
+        enabled:
+          type: boolean
+          default: true
+          description: Whether the breakpoint is enabled
+
+    BreakpointRequest:
+      type: object
+      required:
+        - location
+      properties:
+        location:
+          type: string
+          description: Source location or memory address
+        type:
+          type: string
+          enum: [breakpoint, watchpoint, catchpoint]
+          default: breakpoint
+          description: Type of the breakpoint
+        condition:
+          type: string
+          description: Condition expression for conditional breakpoints
+        enabled:
+          type: boolean
+          default: true
+          description: Whether the breakpoint is enabled
+
+    MemoryResult:
+      type: object
+      required:
+        - address
+        - data
+      properties:
+        address:
+          type: string
+          description: Starting memory address (in hex)
+        data:
+          type: string
+          description: Memory data in hexadecimal format
+        ascii:
+          type: string
+          description: ASCII representation of the memory data
+
+    Variable:
+      type: object
+      required:
+        - name
+        - value
+      properties:
+        name:
+          type: string
+          description: Variable name
+        value:
+          type: string
+          description: Variable value
+        type:
+          type: string
+          description: Variable type
+        scope:
+          type: string
+          enum: [local, global, static, argument]
+          description: Variable scope
+        address:
+          type: string
+          description: Memory address of the variable
+
+    StackFrame:
+      type: object
+      required:
+        - level
+        - function
+      properties:
+        level:
+          type: integer
+          description: Frame level (0 is the innermost frame)
+        function:
+          type: string
+          description: Function name
+        file:
+          type: string
+          description: Source file
+        line:
+          type: integer
+          description: Line number in the source file
+        address:
+          type: string
+          description: Memory address
+        arguments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Variable'
+          description: Function arguments
+
+    ExecutionResult:
+      type: object
+      required:
+        - action
+        - status
+      properties:
+        action:
+          type: string
+          enum: [continue, step, next, finish, until]
+          description: Execution control action
+        status:
+          type: string
+          enum: [running, stopped, terminated, error]
+          description: Status after execution control
+        stopReason:
+          type: string
+          enum: [breakpoint, watchpoint, exception, signal, exit, user]
+          description: Reason for stopping, if applicable
+        location:
+          type: string
+          description: Current source location, if stopped
+
+    Thread:
+      type: object
+      required:
+        - id
+        - state
+      properties:
+        id:
+          type: integer
+          description: Thread ID
+        state:
+          type: string
+          enum: [running, stopped, terminated]
+          description: Thread state
+        name:
+          type: string
+          description: Thread name, if available
+        function:
+          type: string
+          description: Current function
+        file:
+          type: string
+          description: Current source file
+        line:
+          type: integer
+          description: Current line number
+
+    AnalysisResult:
+      type: object
+      required:
+        - type
+        - results
+      properties:
+        type:
+          type: string
+          enum: [memory, performance, security, control-flow]
+          description: Type of analysis
+        scope:
+          type: string
+          enum: [function, file, module, all]
+          description: Scope of the analysis
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalysisItem'
+          description: Analysis results
+
+    AnalysisItem:
+      type: object
+      required:
+        - severity
+        - message
+      properties:
+        severity:
+          type: string
+          enum: [info, warning, error, critical]
+          description: Severity level
+        message:
+          type: string
+          description: Analysis message
+        location:
+          type: string
+          description: Source location
+        details:
+          type: string
+          description: Detailed explanation
+        suggestion:
+          type: string
+          description: Suggested fix
+
+    LLMSuggestions:
+      type: object
+      required:
+        - suggestions
+      properties:
+        suggestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Suggestion'
+          description: List of suggestions
+        analysis:
+          type: string
+          description: Overall analysis of the debugging situation
+        nextSteps:
+          type: array
+          items:
+            type: string
+          description: Recommended next steps
+
+    Suggestion:
+      type: object
+      required:
+        - type
+        - content
+      properties:
+        type:
+          type: string
+          enum: [command, explanation, insight, warning]
+          description: Type of suggestion
+        content:
+          type: string
+          description: Suggestion content
+        rationale:
+          type: string
+          description: Reasoning behind the suggestion
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Confidence level (0-1)
+
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Error code
+        message:
+          type: string
+          description: Error message
+        details:
+          type: string
+          description: Detailed error information
